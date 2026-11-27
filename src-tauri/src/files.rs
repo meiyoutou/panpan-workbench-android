@@ -14,6 +14,7 @@ use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 use tempfile::NamedTempFile;
 
+#[cfg(not(target_os = "android"))]
 use crate::data_dir;
 use crate::migrate::{self, MoveReport};
 use crate::storage::{self, Storage, StorageState};
@@ -638,19 +639,21 @@ pub(crate) fn env_dirs() -> SystemDirs {
 pub(crate) fn system_dirs<R: Runtime>(app: &AppHandle<R>) -> SystemDirs {
     let path = app.path();
     let mut dirs = env_dirs();
-    dirs.known = [
+    let mut known = vec![
         path.download_dir(),
         path.picture_dir(),
-        path.desktop_dir(),
         path.document_dir(),
         path.video_dir(),
         path.audio_dir(),
         path.public_dir(),
-    ]
-    .into_iter()
-    .flatten()
-    .map(|dir| normalize(&dir))
-    .collect();
+    ];
+    #[cfg(not(target_os = "android"))]
+    known.push(path.desktop_dir());
+    dirs.known = known
+        .into_iter()
+        .flatten()
+        .map(|dir| normalize(&dir))
+        .collect();
     dirs.protected.extend(
         [path.home_dir(), path.data_dir(), path.local_data_dir()]
             .into_iter()

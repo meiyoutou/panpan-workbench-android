@@ -1014,38 +1014,37 @@ fn startup(
 
 /// 启动时最先调用
 pub fn prepare() {
-    #[cfg(target_os = "android")]
+    #[cfg(not(target_os = "android"))]
     {
-        return;
-    }
-    // 测试/自动化可用 PANPAN_DATA_DIR 指定独立数据目录，避免写入真实用户数据
-    if let Some(dir) = std::env::var_os("PANPAN_DATA_DIR") {
-        let path = PathBuf::from(dir);
-        if !path.as_os_str().is_empty() {
-            let _ = fs::create_dir_all(&path);
-            CUSTOM.store(true, Ordering::Relaxed);
-            let _ = CURRENT.set(path);
-            return;
+        // 测试/自动化可用 PANPAN_DATA_DIR 指定独立数据目录，避免写入真实用户数据
+        if let Some(dir) = std::env::var_os("PANPAN_DATA_DIR") {
+            let path = PathBuf::from(dir);
+            if !path.as_os_str().is_empty() {
+                let _ = fs::create_dir_all(&path);
+                CUSTOM.store(true, Ordering::Relaxed);
+                let _ = CURRENT.set(path);
+                return;
+            }
         }
+        let Ok(base) = base_dir() else {
+            return;
+        };
+        let default = default_dir(&base);
+        #[cfg(windows)]
+        let mut ask = |problem: &Problem| dialog::ask(problem, &default);
+        #[cfg(not(windows))]
+        let mut ask = |_: &Problem| Choice::Skip;
+        let (dir, notices) = startup(&base, &files::env_dirs(), &mut ask);
+        CUSTOM.store(
+            files::normalize(&dir) != files::normalize(&default),
+            Ordering::Relaxed,
+        );
+        let _ = CURRENT.set(dir);
+        for notice in &notices {
+            eprintln!("[data-dir] {} {}", notice.message, notice.details.join(" "));
+        }
+        *NOTICES.lock().unwrap_or_else(|err| err.into_inner()) = notices;
     }
-    let Ok(base) = base_dir() else {
-        return;
-    };
-    let default = default_dir(&base);
-    #[cfg(windows)]
-    let mut ask = |problem: &Problem| dialog::ask(problem, &default);
-    #[cfg(not(windows))]
-    let mut ask = |_: &Problem| Choice::Skip;
-    let (dir, notices) = startup(&base, &files::env_dirs(), &mut ask);
-    CUSTOM.store(
-        files::normalize(&dir) != files::normalize(&default),
-        Ordering::Relaxed,
-    );
-    let _ = CURRENT.set(dir);
-    for notice in &notices {
-        eprintln!("[data-dir] {} {}", notice.message, notice.details.join(" "));
-    }
-    *NOTICES.lock().unwrap_or_else(|err| err.into_inner()) = notices;
 }
 
 /// 启动后记入日志（prepare 时日志尚未初始化）
