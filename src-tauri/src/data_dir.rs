@@ -78,13 +78,26 @@ fn notice(
 
 /// 发布版为 exe 所在目录；debug 构建（含 tauri dev）为 src-tauri/
 pub fn base_dir() -> io::Result<PathBuf> {
-    if cfg!(debug_assertions) {
-        return Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR")));
+    #[cfg(target_os = "android")]
+    {
+        return Ok(PathBuf::from("/data/data/com.panpan.workbench/files"));
     }
-    let exe = std::env::current_exe()?;
-    exe.parent()
-        .map(Path::to_path_buf)
-        .ok_or_else(|| io::Error::other("无法确定程序所在目录"))
+    #[cfg(not(target_os = "android"))]
+    {
+        if cfg!(debug_assertions) {
+            return Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR")));
+        }
+        let exe = std::env::current_exe()?;
+        exe.parent()
+            .map(Path::to_path_buf)
+            .ok_or_else(|| io::Error::other("无法确定程序所在目录"))
+    }
+}
+
+/// 移动端/Android 可在 Tauri setup 阶段从 AppHandle.path().app_local_data_dir() 注入真实沙盒目录
+pub fn set_current(dir: PathBuf) {
+    let _ = fs::create_dir_all(&dir);
+    let _ = CURRENT.set(dir);
 }
 
 fn default_dir(base: &Path) -> PathBuf {
@@ -1001,6 +1014,10 @@ fn startup(
 
 /// 启动时最先调用
 pub fn prepare() {
+    #[cfg(target_os = "android")]
+    {
+        return;
+    }
     // 测试/自动化可用 PANPAN_DATA_DIR 指定独立数据目录，避免写入真实用户数据
     if let Some(dir) = std::env::var_os("PANPAN_DATA_DIR") {
         let path = PathBuf::from(dir);
